@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>3D Universe — Voxel Explorer</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#87c9f5; font-family:system-ui,-apple-system,Segoe UI,sans-serif; touch-action:none; }
+  #game { position:fixed; inset:0; }
+  canvas { display:block; width:100%; height:100%; }
+  #hud { position:fixed; inset:0; pointer-events:none; color:white; text-shadow:0 2px 4px #234; }
+  #title { position:absolute; top: max(12px, env(safe-area-inset-top)); left:14px; padding:9px 12px; border-radius:12px; background:#102a43aa; font-weight:800; letter-spacing:.3px; }
+  #hint { position:absolute; top:58px; left:14px; max-width:230px; padding:7px 10px; border-radius:10px; background:#102a4388; font-size:12px; line-height:1.35; }
+  #crosshair { position:absolute; left:50%; top:50%; width:18px; height:18px; transform:translate(-50%,-50%); }
+  #crosshair:before, #crosshair:after { content:""; position:absolute; background:#fff; box-shadow:0 1px 3px #000; }
+  #crosshair:before { width:2px; height:18px; left:8px; }
+  #crosshair:after { height:2px; width:18px; top:8px; }
+  #controls { position:absolute; inset:0; pointer-events:none; }
+  #stickBase { position:absolute; left:22px; bottom:calc(22px + env(safe-area-inset-bottom)); width:118px; height:118px; border-radius:50%; background:#102a4366; border:2px solid #ffffff88; pointer-events:auto; touch-action:none; }
+  #stick { position:absolute; width:48px; height:48px; left:33px; top:33px; border-radius:50%; background:#ffffffbb; border:2px solid #fff; }
+  .actions { position:absolute; right:18px; bottom:calc(24px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px; pointer-events:auto; }
+  button { border:1px solid #ffffffaa; border-radius:14px; background:#102a43bb; color:white; font-size:14px; font-weight:700; padding:13px 15px; min-width:92px; box-shadow:0 3px 10px #0003; touch-action:manipulation; }
+  button:active { background:#286090; transform:scale(.97); }
+  #jump { min-width:92px; background:#176b45dd; }
+  #status { position:absolute; bottom:calc(78px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); padding:6px 10px; background:#102a4388; border-radius:9px; font-size:12px; white-space:nowrap; }
+  #hotbar { position:absolute; left:50%; bottom:calc(12px + env(safe-area-inset-bottom)); transform:translateX(-50%); display:flex; gap:5px; pointer-events:auto; padding:5px; border-radius:12px; background:#102a4399; }
+  .slot { min-width:44px; width:44px; height:48px; padding:4px; border:2px solid #ffffff66; border-radius:8px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:10px; }
+  .slot.selected { border:3px solid #ffe36e; background:#ffffff33; }
+  .swatch { width:20px; height:20px; border:1px solid #ffffff99; border-radius:3px; }
+  #lookTip { position:absolute; right:14px; top:14px; font-size:11px; background:#102a4388; border-radius:9px; padding:6px 8px; }
+  #start { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:24px; background:#102a43aa; color:white; text-align:center; }
+  #panel { max-width:360px; padding:22px; border-radius:20px; background:#102a43ee; box-shadow:0 12px 40px #0005; }
+  #panel h1 { margin:0 0 8px; font-size:26px; }
+  #panel p { line-height:1.45; color:#dceeff; }
+  #play { background:#27845a; width:100%; font-size:17px; }
+  @media (orientation:landscape) {
+    #stickBase { width:104px; height:104px; }
+    #stick { left:28px; top:28px; }
+    .actions { flex-direction:row; align-items:flex-end; }
+  }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+  <div id="title">🌍 3D UNIVERSE · ЭТАП 1</div>
+  <div id="hint">Исследуй кубический остров. Слева — движение, свайп по экрану — обзор. Выбирай блоки в панели снизу.</div>
+  <div id="crosshair"></div>
+  <div id="lookTip">Свайп по экрану — обзор</div>
+  <div id="hotbar">
+    <button class="slot selected" data-slot="0"><span class="swatch" style="background:#65ad45"></span>Трава</button>
+    <button class="slot" data-slot="1"><span class="swatch" style="background:#80502e"></span>Земля</button>
+    <button class="slot" data-slot="2"><span class="swatch" style="background:#858b91"></span>Камень</button>
+    <button class="slot" data-slot="3"><span class="swatch" style="background:#d9c27b"></span>Песок</button>
+  </div>
+  <div id="controls">
+    <div id="stickBase"><div id="stick"></div></div>
+    <div class="actions">
+      <button id="jump">ПРЫЖОК</button>
+      <button id="add">＋ БЛОК</button>
+      <button id="remove">− БЛОК</button>
+    </div>
+    <div id="status">Блоков создано: <span id="count">0</span></div>
+  </div>
+</div>
+<div id="start">
+  <div id="panel">
+    <h1>3D Universe</h1>
+    <p>Этап 2: персонаж от третьего лица, анимация ходьбы и панель выбора блоков.</p>
+    <p><b>Как играть:</b> двигай левый джойстик, проводи пальцем по экрану, чтобы осматриваться. Выбирай блоки внизу.</p>
+    <button id="play">ИГРАТЬ</button>
+  </div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const root = document.getElementById('game');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87c9f5);
+scene.fog = new THREE.Fog(0x87c9f5, 24, 58);
+
+const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, 0.1, 120);
+camera.rotation.order = 'YXZ';
+const renderer = new THREE.WebGLRenderer({antialias:false, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+root.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xdaf1ff, 0x60734c, 1.5));
+const sun = new THREE.DirectionalLight(0xfff1cf, 2.2);
+sun.position.set(-12, 24, 10); sun.castShadow = true;
+sun.shadow.mapSize.set(1024,1024); scene.add(sun);
+
+const materials = {
+ grass: new THREE.MeshLambertMaterial({color:0x65ad45}),
+ dirt: new THREE.MeshLambertMaterial({color:0x80502e}),
+ stone: new THREE.MeshLambertMaterial({color:0x858b91}),
+ wood: new THREE.MeshLambertMaterial({color:0x80502e}),
+ leaves: new THREE.MeshLambertMaterial({color:0x347d38}),
+ sand: new THREE.MeshLambertMaterial({color:0xd9c27b})
+};
+const geo = new THREE.BoxGeometry(1,1,1);
+const blocks = [];
+const blockGroup = new THREE.Group(); scene.add(blockGroup);
+function block(x,y,z,mat, track=true) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true;
+  blockGroup.add(m);
+  if(track) blocks.push(m);
+  return m;
+}
+
+// Flat voxel island with a layered edge.
+for(let x=-11;x<=11;x++) for(let z=-11;z<=11;z++) {
+  const edge = Math.max(Math.abs(x),Math.abs(z));
+  if(edge<=8 || (Math.abs(x)+Math.abs(z)<21)) {
+    block(x,-0.5,z,materials.dirt);
+    block(x,0.5,z, edge>=8 ? materials.sand : materials.grass);
+    if(edge>=7) block(x,-1.5,z,materials.stone);
+  }
+}
+// Small hills and boulders.
+for(const [x,z,h] of [[-5,-3,2],[5,4,1],[-7,5,1],[6,-6,2]]) {
+  for(let y=1;y<=h;y++) block(x,y,z,materials.stone);
+}
+// Trees.
+function tree(x,z) {
+  for(let y=1;y<=3;y++) block(x,y,z,materials.wood);
+  for(let dx=-2;dx<=2;dx++) for(let dz=-2;dz<=2;dz++) for(let dy=0;dy<=2;dy++) {
+    if(Math.abs(dx)+Math.abs(dz)+dy<5 && !(dx===0&&dz===0&&dy===0))
+      block(x+dx,3+dy,z+dz,materials.leaves);
+  }
+}
+tree(-4,-5); tree(4,-2); tree(2,7); tree(-7,2);
+
+// A simple blocky cloud decoration.
+const cloudMat = new THREE.MeshLambertMaterial({color:0xffffff});
+for(const [x,y,z] of [[-8,11,-8],[2,13,-12],[10,10,3]]) {
+  for(const [dx,dy,dz] of [[0,0,0],[1,0,0],[-1,0,0],[0,0,1],[0,1,0]]) {
+    const c=new THREE.Mesh(geo,cloudMat); c.position.set(x+dx,y+dy,z+dz); scene.add(c);
+  }
+}
+
+const player = {x:0, y:1.95, z:9, vy:0, yaw:Math.PI, pitch:0, grounded:true};
+const keys = {forward:0, side:0};
+let started=false, blockCount=0, selectedSlot=0;
+const raycaster = new THREE.Raycaster();
+const center = new THREE.Vector2(0,0);
+
+// Blocky third-person explorer avatar.
+const avatar = new THREE.Group();
+scene.add(avatar);
+const skinMat = new THREE.MeshLambertMaterial({color:0xe6b58a});
+const shirtMat = new THREE.MeshLambertMaterial({color:0x2d75bd});
+const pantsMat = new THREE.MeshLambertMaterial({color:0x35445e});
+const darkMat = new THREE.MeshLambertMaterial({color:0x292b33});
+function avatarPart(w,h,d,mat,x,y,z) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+  mesh.position.set(x,y,z); mesh.castShadow=true; avatar.add(mesh); return mesh;
+}
+avatarPart(0.58,0.62,0.34,shirtMat,0,1.12,0);
+avatarPart(0.48,0.48,0.42,skinMat,0,1.68,0);
+avatarPart(0.12,0.12,0.035,darkMat,-0.12,1.72,-0.215);
+avatarPart(0.12,0.12,0.035,darkMat,0.12,1.72,-0.215);
+const armL=avatarPart(0.19,0.58,0.2,shirtMat,-0.39,1.12,0);
+const armR=avatarPart(0.19,0.58,0.2,shirtMat,0.39,1.12,0);
+const legL=avatarPart(0.23,0.58,0.25,pantsMat,-0.15,0.58,0);
+const legR=avatarPart(0.23,0.58,0.25,pantsMat,0.15,0.58,0);
+function updateCamera() {
+  avatar.position.set(player.x, 0, player.z);
+  avatar.rotation.y=player.yaw;
+  const distance=5.2, height=2.7;
+  const targetX=player.x-Math.sin(player.yaw)*distance;
+  const targetZ=player.z-Math.cos(player.yaw)*distance;
+  camera.position.set(targetX, player.y+height, targetZ);
+  camera.lookAt(player.x, player.y+1.05, player.z);
+}
+updateCamera();
+
+function groundHeight(x,z) {
+  // Flat walkable grass surface for the first prototype.
+  return 1.95;
+}
+function tick() {
+  requestAnimationFrame(tick);
+  if(started) {
+    const speed=0.105;
+    const fx=Math.sin(player.yaw), fz=Math.cos(player.yaw);
+    const rx=Math.cos(player.yaw), rz=-Math.sin(player.yaw);
+    const dx=(fx*keys.forward + rx*keys.side)*speed;
+    const dz=(fz*keys.forward + rz*keys.side)*speed;
+    const nx=THREE.MathUtils.clamp(player.x+dx,-10.5,10.5);
+    const nz=THREE.MathUtils.clamp(player.z+dz,-10.5,10.5);
+    player.x=nx; player.z=nz;
+    player.vy-=0.018; player.y+=player.vy;
+    const floor=groundHeight(player.x,player.z);
+    if(player.y<floor){player.y=floor;player.vy=0;player.grounded=true;}
+    const moving=Math.min(1,Math.hypot(keys.forward,keys.side));
+    const swing=Math.sin(performance.now()*0.012)*0.55*moving;
+    legL.rotation.x=swing; legR.rotation.x=-swing;
+    armL.rotation.x=-swing*0.65; armR.rotation.x=swing*0.65;
+    updateCamera();
+  }
+  renderer.render(scene,camera);
+}
+tick();
+
+function jump(){ if(started && player.grounded){player.vy=0.25;player.grounded=false;} }
+document.getElementById('jump').addEventListener('pointerdown', e=>{e.preventDefault();jump();});
+document.getElementById('play').addEventListener('click',()=>{started=true;document.getElementById('start').style.display='none';});
+
+const base=document.getElementById('stickBase'), knob=document.getElementById('stick');
+let stickPointer=null;
+function setStick(e) {
+  const r=base.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+  let dx=e.clientX-cx, dy=e.clientY-cy;
+  const max=38, len=Math.hypot(dx,dy);
+  if(len>max){dx=dx/len*max;dy=dy/len*max;}
+  knob.style.transform=`translate(${dx}px,${dy}px)`;
+  keys.side=dx/max;
+  keys.forward=-dy/max;
+}
+base.addEventListener('pointerdown',e=>{stickPointer=e.pointerId;base.setPointerCapture(e.pointerId);setStick(e);});
+base.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)setStick(e);});
+function releaseStick(){stickPointer=null;keys.forward=0;keys.side=0;knob.style.transform='translate(0,0)';}
+base.addEventListener('pointerup',releaseStick); base.addEventListener('pointercancel',releaseStick);
+
+let lookPointer=null,lastX=0,lastY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(e.clientX<innerWidth*0.30 && e.clientY>innerHeight-165) return; if(e.clientY>innerHeight-95) return;
+  lookPointer=e.pointerId; lastX=e.clientX; lastY=e.clientY;
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener('pointermove',e=>{
+  if(e.pointerId!==lookPointer || !started)return;
+  const dx=e.clientX-lastX, dy=e.clientY-lastY;
+  player.yaw-=dx*0.0045;
+  player.pitch=THREE.MathUtils.clamp(player.pitch-dy*0.0045,-1.25,1.25);
+  lastX=e.clientX;lastY=e.clientY;
+});
+renderer.domElement.addEventListener('pointerup',()=>lookPointer=null);
+renderer.domElement.addEventListener('pointercancel',()=>lookPointer=null);
+
+function targetBlock() {
+  raycaster.setFromCamera(center,camera);
+  const hits=raycaster.intersectObjects(blocks,false);
+  return hits.length && hits[0].distance<6 ? hits[0] : null;
+}
+document.getElementById('remove').addEventListener('click',()=>{
+  const hit=targetBlock(); if(!hit)return;
+  const obj=hit.object; blockGroup.remove(obj);
+  const i=blocks.indexOf(obj); if(i>=0)blocks.splice(i,1);
+});
+const slotMaterials=[materials.grass,materials.dirt,materials.stone,materials.sand];
+document.querySelectorAll('.slot').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    selectedSlot=Number(btn.dataset.slot);
+    document.querySelectorAll('.slot').forEach(b=>b.classList.toggle('selected',b===btn));
+  });
+});
+document.getElementById('add').addEventListener('click',()=>{
+  const hit=targetBlock(); if(!hit)return;
+  const p=hit.object.position.clone().add(hit.face.normal);
+  if(p.y>8 || p.y<0)return;
+  const occupied=blocks.some(b=>b.position.distanceTo(p)<0.1);
+  if(!occupied){block(p.x,p.y,p.z,slotMaterials[selectedSlot]);blockCount++;document.getElementById('count').textContent=blockCount;}
+});
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
